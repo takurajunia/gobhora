@@ -10,7 +10,8 @@ import {
   getVenues,
   pickLeague,
 } from "@/lib/admin";
-import { FixtureForm } from "./fixture-form";
+import { FixtureForm } from "../fixture-form";
+import { createFixture } from "./actions";
 
 type Props = { searchParams: Promise<{ league?: string }> };
 
@@ -49,9 +50,11 @@ async function NewFixtureContent({ searchParams }: Props) {
       />
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <FixtureForm
-          leagueSlug={league.slug}
+          action={createFixture}
+          hidden={{ league: league.slug }}
           teams={teamList}
           venues={venueList}
+          submitLabel="Save fixture"
         />
       </section>
     </>

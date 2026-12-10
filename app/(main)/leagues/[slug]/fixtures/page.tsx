@@ -27,8 +27,9 @@ async function FixturesContent({ params }: Props) {
   const league = await getLeague(slug);
   if (!league) notFound();
 
+  // Postponed matches stay under their matchweek, tagged instead of timed
   const groups = groupByMatchweek(
-    await getUpcomingFixtures(league.seasonId, 1000),
+    await getUpcomingFixtures(league.seasonId, 1000, undefined, true),
   );
 
   return (
@@ -40,11 +41,12 @@ async function FixturesContent({ params }: Props) {
       />
       <MatchesTabs slug={slug} active="fixtures" />
       {groups.length > 0 ? (
-        groups.map((g) => (
+        groups.map((g, i) => (
+          // A matchweek can appear twice if one of its matches moved to a later date
           <MatchweekCard
-            key={`mw-${g.matchweek}`}
+            key={`mw-${g.matchweek}-${i}`}
             matchweek={g.matchweek}
-            date={g.date}
+            date={g.items.find((f) => !f.isPostponed)?.kickoffAt ?? null}
           >
             {g.items.map((f) => (
               <FixtureItem key={f.fixtureId} fixture={f} />

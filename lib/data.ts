@@ -37,11 +37,12 @@ export async function getUpcomingFixtures(
   seasonId: number,
   limit?: number,
   teamId?: number,
+  includePostponed?: boolean,
 ) {
   "use cache: remote";
   cacheLife("max");
   cacheTag(seasonTag(seasonId));
-  return stats.getUpcomingFixtures(seasonId, limit, teamId);
+  return stats.getUpcomingFixtures(seasonId, limit, teamId, includePostponed);
 }
 
 export async function getTopScorers(seasonId: number, limit?: number) {

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CircleCheck, Plus } from "lucide-react";
+import { CircleCheck, Pencil, Plus } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { DEFAULT_LEAGUE } from "@/lib/config";
@@ -17,7 +17,18 @@ import {
 } from "@/lib/stats";
 import { logout, logoutEverywhere } from "./actions";
 
-type Props = { searchParams: Promise<{ league?: string; saved?: string }> };
+type Props = {
+  searchParams: Promise<{ league?: string; saved?: string; notice?: string }>;
+};
+
+// Messages shown after the fixture and result actions redirect back here
+const NOTICES: Record<string, string> = {
+  updated: "Fixture updated.",
+  rescheduled: "Match rescheduled. It's back on the fixture list.",
+  postponed: "Match postponed. Open it from the Postponed list to set a new date.",
+  deleted: "Fixture deleted.",
+  cleared: "Result cleared. The table and stats are already updated.",
+};
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -36,7 +47,7 @@ export default function AdminPage({ searchParams }: Props) {
 
 async function AdminHome({ searchParams }: Props) {
   const admin = await requireAdmin();
-  const { league: requested, saved } = await searchParams;
+  const { league: requested, saved, notice } = await searchParams;
   const myLeagues = await getAdminLeagues(admin);
   const league = pickLeague(myLeagues, requested);
 
@@ -59,11 +70,13 @@ async function AdminHome({ searchParams }: Props) {
     );
   }
 
-  const [scheduled, recent, dueIds] = await Promise.all([
-    getUpcomingFixtures(league.seasonId, 1000),
+  const [unplayed, recent, dueIds] = await Promise.all([
+    getUpcomingFixtures(league.seasonId, 1000, undefined, true),
     getRecentResults(league.seasonId, 10),
     getDueFixtureIds(league.seasonId),
   ]);
+  const scheduled = unplayed.filter((f) => !f.isPostponed);
+  const postponed = unplayed.filter((f) => f.isPostponed);
   const waiting = scheduled.filter((f) => dueIds.has(f.fixtureId));
   const comingUp = scheduled
     .filter((f) => !dueIds.has(f.fixtureId))
@@ -72,20 +85,25 @@ async function AdminHome({ searchParams }: Props) {
   const justSaved = saved
     ? recent.find((r) => r.fixtureId === Number(saved))
     : undefined;
+  const message = saved
+    ? justSaved
+      ? `Saved: ${justSaved.home.name} ${justSaved.homeScore}–${justSaved.awayScore} ${justSaved.away.name}. The table and stats are already updated.`
+      : "Result saved. The table and stats are already updated."
+    : notice
+      ? NOTICES[notice]
+      : undefined;
 
   return (
     <>
       {header}
 
-      {saved && (
+      {message && (
         <p
           role="status"
           className="flex items-center gap-2 rounded-2xl bg-win/10 p-4 text-sm font-semibold text-win"
         >
           <CircleCheck aria-hidden className="size-5 shrink-0" />
-          {justSaved
-            ? `Saved: ${justSaved.home.name} ${justSaved.homeScore}–${justSaved.awayScore} ${justSaved.away.name}. The table and stats are already updated.`
-            : "Result saved. The table and stats are already updated."}
+          {message}
         </p>
       )}
 
@@ -123,6 +141,16 @@ async function AdminHome({ searchParams }: Props) {
           <Empty>All caught up: no played matches are missing a result.</Empty>
         )}
       </AdminSection>
+
+      {postponed.length > 0 && (
+        <AdminSection title={`Postponed (${postponed.length})`}>
+          <ul className="divide-y divide-line rounded-2xl bg-white px-3 shadow-sm">
+            {postponed.map((f) => (
+              <FixtureLine key={f.fixtureId} fixture={f} />
+            ))}
+          </ul>
+        </AdminSection>
+      )}
 
       <AdminSection title="Coming up">
         {comingUp.length > 0 ? (
@@ -169,10 +197,16 @@ function FixtureLine({
   action?: string;
 }) {
   return (
-    <li className="flex items-center gap-3 py-3">
+    <li className="flex items-center gap-2 py-3">
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted">
-          {when(f.kickoffAt)}
+          {f.isPostponed ? (
+            <span className="font-bold text-loss uppercase">
+              Postponed • was {when(f.kickoffAt)}
+            </span>
+          ) : (
+            when(f.kickoffAt)
+          )}
           {f.matchweek ? ` • MW${f.matchweek}` : ""}
         </p>
         <p className="truncate text-sm font-semibold">
@@ -188,6 +222,13 @@ function FixtureLine({
           {action}
         </Link>
       )}
+      <Link
+        href={`/admin/fixtures/${f.fixtureId}/edit`}
+        aria-label={`Edit ${f.home.name} vs ${f.away.name}`}
+        className="grid size-9 shrink-0 place-items-center rounded-full bg-surface"
+      >
+        <Pencil aria-hidden className="size-4" />
+      </Link>
     </li>
   );
 }
