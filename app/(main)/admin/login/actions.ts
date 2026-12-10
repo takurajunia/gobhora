@@ -59,5 +59,6 @@ export async function login(
     .set({ failedLogins: 0, lockedUntil: null })
     .where(eq(admins.id, admin.id));
   await createSession(admin.id);
-  redirect("/admin");
+  // A temporary password (new account or reset) has to be replaced first
+  redirect(admin.mustChangePassword ? "/admin/password" : "/admin");
 }

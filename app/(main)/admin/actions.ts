@@ -13,7 +13,7 @@ export async function logout() {
 }
 
 export async function logoutEverywhere() {
-  const admin = await requireAdmin();
+  const admin = await requireAdmin({ allowTemporaryPassword: true });
   await destroyAllSessions(admin.id);
   redirect("/admin/login");
 }
