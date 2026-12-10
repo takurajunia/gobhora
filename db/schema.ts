@@ -76,6 +76,9 @@ export const admins = pgTable(
     leagueId: integer("league_id").references(() => leagues.id), // required for league admins
     failedLogins: smallint("failed_logins").notNull().default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    // Set when a Master Admin creates the account or resets its password:
+    // they must choose their own password before using the admin pages
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [

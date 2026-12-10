@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CircleCheck, Pencil, Plus } from "lucide-react";
+import { KeyRound, Pencil, Plus, UsersRound } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { DEFAULT_LEAGUE } from "@/lib/config";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin, type CurrentAdmin } from "@/lib/auth/session";
 import { getAdminLeagues, pickLeague, getDueFixtureIds } from "@/lib/admin";
 import { formatDay, formatTime } from "@/lib/format";
 // Straight from stats, not the cached versions in data.ts: admins see live data
@@ -16,6 +16,7 @@ import {
   type ResultRow,
 } from "@/lib/stats";
 import { logout, logoutEverywhere } from "./actions";
+import { SuccessNotice } from "./success-notice";
 
 type Props = {
   searchParams: Promise<{ league?: string; saved?: string; notice?: string }>;
@@ -28,6 +29,7 @@ const NOTICES: Record<string, string> = {
   postponed: "Match postponed. Open it from the Postponed list to set a new date.",
   deleted: "Fixture deleted.",
   cleared: "Result cleared. The table and stats are already updated.",
+  password: "Password saved. You've been logged out on your other phones.",
 };
 
 export const metadata: Metadata = {
@@ -62,9 +64,13 @@ async function AdminHome({ searchParams }: Props) {
     return (
       <>
         {header}
+        {notice && NOTICES[notice] && (
+          <SuccessNotice>{NOTICES[notice]}</SuccessNotice>
+        )}
         <Empty>
           No league is linked to your account yet. Ask the Master Admin.
         </Empty>
+        <AccountLinks admin={admin} />
         <LogoutButtons />
       </>
     );
@@ -97,15 +103,7 @@ async function AdminHome({ searchParams }: Props) {
     <>
       {header}
 
-      {message && (
-        <p
-          role="status"
-          className="flex items-center gap-2 rounded-2xl bg-win/10 p-4 text-sm font-semibold text-win"
-        >
-          <CircleCheck aria-hidden className="size-5 shrink-0" />
-          {message}
-        </p>
-      )}
+      {message && <SuccessNotice>{message}</SuccessNotice>}
 
       {myLeagues.length > 1 && (
         <nav aria-label="League" className="flex gap-2 overflow-x-auto pb-1">
@@ -180,6 +178,7 @@ async function AdminHome({ searchParams }: Props) {
         </AdminSection>
       )}
 
+      <AccountLinks admin={admin} />
       <LogoutButtons />
     </>
   );
@@ -279,6 +278,25 @@ function Empty({ children }: { children: React.ReactNode }) {
     <p className="rounded-2xl bg-white p-4 text-sm text-muted shadow-sm">
       {children}
     </p>
+  );
+}
+
+function AccountLinks({ admin }: { admin: CurrentAdmin }) {
+  const link =
+    "flex h-12 items-center justify-center gap-2 rounded-full bg-white text-sm font-semibold shadow-sm";
+  return (
+    <div
+      className={`grid gap-2 pt-2 ${admin.role === "master" ? "grid-cols-2" : "grid-cols-1"}`}
+    >
+      <Link href="/admin/password" className={link}>
+        <KeyRound aria-hidden className="size-4" /> Change password
+      </Link>
+      {admin.role === "master" && (
+        <Link href="/admin/accounts" className={link}>
+          <UsersRound aria-hidden className="size-4" /> Manage admins
+        </Link>
+      )}
+    </div>
   );
 }
 

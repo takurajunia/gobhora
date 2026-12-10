@@ -1,8 +1,8 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, lt, sql } from "drizzle-orm";
+import { and, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { admins, sessions } from "@/db/schema";
 import { SESSION_COOKIE } from "./constants";
@@ -36,6 +36,7 @@ export type CurrentAdmin = {
   name: string;
   role: "master" | "league";
   leagueId: number | null;
+  mustChangePassword: boolean;
 };
 
 // cache() means one database check per request, however many components ask
@@ -49,6 +50,7 @@ export const getCurrentAdmin = cache(async (): Promise<CurrentAdmin | null> => {
       name: admins.name,
       role: admins.role,
       leagueId: admins.leagueId,
+      mustChangePassword: admins.mustChangePassword,
     })
     .from(sessions)
     .innerJoin(admins, eq(admins.id, sessions.adminId))
@@ -61,10 +63,21 @@ export const getCurrentAdmin = cache(async (): Promise<CurrentAdmin | null> => {
   return row ?? null;
 });
 
-// Use at the top of every admin page and every admin server action
-export async function requireAdmin() {
+// Use at the top of every admin page and every admin server action.
+// Someone still on a temporary password is sent to choose their own first;
+// only the password page and logging out pass allowTemporaryPassword.
+export async function requireAdmin({ allowTemporaryPassword = false } = {}) {
   const admin = await getCurrentAdmin();
   if (!admin) redirect("/admin/login");
+  if (admin.mustChangePassword && !allowTemporaryPassword)
+    redirect("/admin/password");
+  return admin;
+}
+
+// Admin management pages: Master Admins only. Anyone else gets a 404.
+export async function requireMaster() {
+  const admin = await requireAdmin();
+  if (admin.role !== "master") notFound();
   return admin;
 }
 
@@ -78,4 +91,17 @@ export async function destroySession() {
 export async function destroyAllSessions(adminId: number) {
   await db.delete(sessions).where(eq(sessions.adminId, adminId));
   (await cookies()).delete(SESSION_COOKIE);
+}
+
+// After a password change: every other phone is logged out, this one stays in
+export async function destroyOtherSessions(adminId: number) {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  await db
+    .delete(sessions)
+    .where(
+      and(
+        eq(sessions.adminId, adminId),
+        token ? ne(sessions.id, hashToken(token)) : undefined,
+      ),
+    );
 }
