@@ -17,6 +17,25 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
 export const formatDay = (date: Date) => dayFormat.format(date); // "Sat 17 Oct"
 export const formatTime = (date: Date) => timeFormat.format(date); // "15:00"
 
+// Harare date and time in the shape <input type="date"> and <input type="time"> expect
+const inputParts = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+export function toDateTimeInputs(date: Date) {
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    inputParts.formatToParts(date).find((p) => p.type === type)?.value ?? "";
+  return {
+    date: `${part("year")}-${part("month")}-${part("day")}`, // "2026-11-28"
+    time: `${part("hour")}:${part("minute")}`, // "15:00"
+  };
+}
+
 // Nickname if he has one, otherwise surname
 export function playerShortName(name: string, nickname?: string | null) {
   if (nickname) return nickname;

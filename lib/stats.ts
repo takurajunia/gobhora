@@ -307,6 +307,7 @@ export type FixtureRow = {
   home: MatchTeam;
   away: MatchTeam;
   venueName: string | null;
+  isPostponed: boolean;
 };
 
 export type MotmRow = {
@@ -371,22 +372,28 @@ export async function getRecentResults(
   return rows.map((row) => ({ ...row, kickoffAt: toDate(row.kickoffAt) }));
 }
 
-// Matches without a result yet, soonest first
+// Matches without a result yet, soonest first. Postponed matches only when asked for
+// (the Fixtures page and the admin home), at their original date.
 export async function getUpcomingFixtures(
   seasonId: number,
   limit = 6,
   teamId?: number,
+  includePostponed = false,
 ): Promise<FixtureRow[]> {
+  const statuses = includePostponed
+    ? sql`f.status in ('scheduled', 'postponed')`
+    : sql`f.status = 'scheduled'`;
   const { rows } = await db.execute<RawKickoff<FixtureRow>>(sql`
     select f.id as "fixtureId", f.matchweek, to_json(f.kickoff_at) as "kickoffAt",
            ${teamJson("h")} as home,
            ${teamJson("a")} as away,
-           v.name as "venueName"
+           v.name as "venueName",
+           (f.status = 'postponed') as "isPostponed"
     from fixtures f
     join teams h on h.id = f.home_team_id
     join teams a on a.id = f.away_team_id
     left join venues v on v.id = f.venue_id
-    where f.season_id = ${seasonId} and f.status = 'scheduled'
+    where f.season_id = ${seasonId} and ${statuses}
     ${teamFilter(teamId)}
     order by f.kickoff_at, f.id
     limit ${limit}

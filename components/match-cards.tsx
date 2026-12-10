@@ -81,7 +81,9 @@ export function FixtureItem({
   showDate?: boolean;
 }) {
   const details = [
-    showDate && fixture.kickoffAt ? formatDay(fixture.kickoffAt) : null,
+    showDate && fixture.kickoffAt && !fixture.isPostponed
+      ? formatDay(fixture.kickoffAt)
+      : null,
     fixture.venueName,
   ]
     .filter(Boolean)
@@ -91,9 +93,15 @@ export function FixtureItem({
     <li className="py-3">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
         <TeamName team={fixture.home} />
-        <span className="rounded-lg bg-surface px-2.5 py-1 font-display text-lg font-bold leading-none tabular-nums">
-          {fixture.kickoffAt ? formatTime(fixture.kickoffAt) : "TBC"}
-        </span>
+        {fixture.isPostponed ? (
+          <span className="rounded-lg bg-loss/10 px-2 py-1.5 text-[11px] font-bold leading-none text-loss uppercase">
+            Postponed
+          </span>
+        ) : (
+          <span className="rounded-lg bg-surface px-2.5 py-1 font-display text-lg font-bold leading-none tabular-nums">
+            {fixture.kickoffAt ? formatTime(fixture.kickoffAt) : "TBC"}
+          </span>
+        )}
         <TeamName team={fixture.away} align="right" />
       </div>
       {details && (

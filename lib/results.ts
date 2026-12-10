@@ -276,3 +276,36 @@ export async function saveMatchResult(
     };
   });
 }
+
+// Turns a result back into an unplayed fixture: the score, goals, cards, lineup and MOTM go.
+// Players created while entering it stay in their squads.
+export async function clearMatchResult(fixtureId: number) {
+  return db.transaction(async (tx) => {
+    const [fixture] = await tx
+      .select({ seasonId: fixtures.seasonId, status: fixtures.status })
+      .from(fixtures)
+      .where(eq(fixtures.id, fixtureId))
+      .for("update");
+    if (!fixture) throw new ResultError("This match no longer exists");
+    if (fixture.status !== "finished")
+      throw new ResultError("This match has no result to clear");
+
+    await tx.delete(goals).where(eq(goals.fixtureId, fixtureId));
+    await tx.delete(cards).where(eq(cards.fixtureId, fixtureId));
+    await tx.delete(appearances).where(eq(appearances.fixtureId, fixtureId));
+    await tx
+      .update(fixtures)
+      .set({
+        status: "scheduled",
+        homeScore: null,
+        awayScore: null,
+        motmPlayerId: null,
+        sheetPhotoUrl: null,
+        resultEnteredAt: null,
+        resultEnteredBy: null,
+      })
+      .where(eq(fixtures.id, fixtureId));
+
+    return { seasonId: fixture.seasonId };
+  });
+}

@@ -1,5 +1,6 @@
 // Live queries for the admin side. Never cached: admins must always see the current state.
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   appearances,
@@ -41,6 +42,10 @@ export async function getAdminLeagues(
   return admin.role === "master"
     ? rows
     : rows.filter((l) => l.leagueId === admin.leagueId);
+}
+
+export async function canManageLeague(admin: CurrentAdmin, leagueId: number) {
+  return (await getAdminLeagues(admin)).some((l) => l.leagueId === leagueId);
 }
 
 // The league from ?league=, if this admin may manage it; otherwise the default or their only league
@@ -91,6 +96,41 @@ export async function getFixtureLeague(fixtureId: number) {
     .from(fixtures)
     .innerJoin(seasons, eq(seasons.id, fixtures.seasonId))
     .innerJoin(leagues, eq(leagues.id, seasons.leagueId))
+    .where(eq(fixtures.id, fixtureId));
+  return row ?? null;
+}
+
+// One fixture with its league, for the Edit fixture page and its actions
+export type FixtureDetails = NonNullable<
+  Awaited<ReturnType<typeof getFixtureDetails>>
+>;
+
+export async function getFixtureDetails(fixtureId: number) {
+  const home = alias(teams, "home");
+  const away = alias(teams, "away");
+  const [row] = await db
+    .select({
+      id: fixtures.id,
+      seasonId: fixtures.seasonId,
+      leagueId: leagues.id,
+      leagueSlug: leagues.slug,
+      leagueName: leagues.name,
+      homeTeamId: fixtures.homeTeamId,
+      awayTeamId: fixtures.awayTeamId,
+      homeName: home.name,
+      awayName: away.name,
+      kickoffAt: fixtures.kickoffAt,
+      matchweek: fixtures.matchweek,
+      venueId: fixtures.venueId,
+      status: fixtures.status,
+      homeScore: fixtures.homeScore,
+      awayScore: fixtures.awayScore,
+    })
+    .from(fixtures)
+    .innerJoin(seasons, eq(seasons.id, fixtures.seasonId))
+    .innerJoin(leagues, eq(leagues.id, seasons.leagueId))
+    .innerJoin(home, eq(home.id, fixtures.homeTeamId))
+    .innerJoin(away, eq(away.id, fixtures.awayTeamId))
     .where(eq(fixtures.id, fixtureId));
   return row ?? null;
 }

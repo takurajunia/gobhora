@@ -3,9 +3,10 @@
 import { redirect } from "next/navigation";
 import { updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/auth/session";
-import { getAdminLeagues, getFixtureLeague } from "@/lib/admin";
+import { canManageLeague, getFixtureLeague } from "@/lib/admin";
 import { seasonTag, searchTag } from "@/lib/data";
 import {
+  clearMatchResult,
   ResultError,
   saveMatchResult,
   type CardInput,
@@ -52,8 +53,7 @@ export async function saveResult(
 
   const fixture = await getFixtureLeague(fixtureId);
   if (!fixture) return { error: "This match no longer exists" };
-  const mine = await getAdminLeagues(admin);
-  if (!mine.some((l) => l.leagueId === fixture.leagueId)) {
+  if (!(await canManageLeague(admin, fixture.leagueId))) {
     return { error: "You can't enter results for this league" };
   }
 
@@ -73,12 +73,35 @@ export async function saveResult(
   redirect(`/admin?league=${fixture.leagueSlug}&saved=${fixtureId}`);
 }
 
+// Back to an unplayed match: removes the score, goals, cards, lineup and MOTM
+export async function clearResult(fixtureId: number): Promise<SaveResultState> {
+  const admin = await requireAdmin();
+  if (!isPositiveId(fixtureId)) return { error: "That match doesn't exist" };
+
+  const fixture = await getFixtureLeague(fixtureId);
+  if (!fixture) return { error: "This match no longer exists" };
+  if (!(await canManageLeague(admin, fixture.leagueId))) {
+    return { error: "You can't change results in this league" };
+  }
+
+  let cleared;
+  try {
+    cleared = await clearMatchResult(fixtureId);
+  } catch (error) {
+    if (error instanceof ResultError) return { error: error.message };
+    throw error;
+  }
+
+  updateTag(seasonTag(cleared.seasonId));
+  redirect(`/admin?league=${fixture.leagueSlug}&notice=cleared`);
+}
+
 // Anyone can send anything to a server action, so check every field's type before using it
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null;
 const isInt = (v: unknown): v is number =>
   typeof v === "number" && Number.isInteger(v);
-const isTeamId = (v: unknown): v is number => isInt(v) && v > 0;
+const isPositiveId = (v: unknown): v is number => isInt(v) && v > 0;
 const isPlayerId = (v: unknown): v is number => isInt(v) && v !== 0;
 const isMinute = (v: unknown): v is number | null => v === null || isInt(v);
 
@@ -97,12 +120,12 @@ function parsePayload(
   p: unknown,
 ): { fixtureId: number; input: ResultInput } | null {
   if (!isObj(p)) return null;
-  if (!isTeamId(p.fixtureId) || !isInt(p.homeScore) || !isInt(p.awayScore))
+  if (!isPositiveId(p.fixtureId) || !isInt(p.homeScore) || !isInt(p.awayScore))
     return null;
   if (!(p.motmPlayerId === null || isPlayerId(p.motmPlayerId))) return null;
 
   const goals = listOf(p.goals, 60, (g) =>
-    isTeamId(g.teamId) &&
+    isPositiveId(g.teamId) &&
     (g.playerId === null || isPlayerId(g.playerId)) &&
     isMinute(g.minute) &&
     typeof g.isOwnGoal === "boolean" &&
@@ -118,7 +141,7 @@ function parsePayload(
   );
   const cards = listOf<CardInput>(p.cards, 60, (c) => {
     const type = c.type === "yellow" || c.type === "red" ? c.type : null;
-    return isTeamId(c.teamId) &&
+    return isPositiveId(c.teamId) &&
       isPlayerId(c.playerId) &&
       type !== null &&
       isMinute(c.minute)
@@ -126,12 +149,12 @@ function parsePayload(
       : null;
   });
   const appearances = listOf(p.appearances, 100, (a) =>
-    isTeamId(a.teamId) && isPlayerId(a.playerId)
+    isPositiveId(a.teamId) && isPlayerId(a.playerId)
       ? { teamId: a.teamId, playerId: a.playerId }
       : null,
   );
   const newPlayers = listOf(p.newPlayers, 30, (n) =>
-    isInt(n.tempId) && isTeamId(n.teamId) && typeof n.name === "string"
+    isInt(n.tempId) && isPositiveId(n.teamId) && typeof n.name === "string"
       ? { tempId: n.tempId, teamId: n.teamId, name: n.name }
       : null,
   );

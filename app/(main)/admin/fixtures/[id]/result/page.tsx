@@ -1,11 +1,14 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { requireAdmin } from "@/lib/auth/session";
 import { getAdminLeagues, getResultForm } from "@/lib/admin";
 import { formatDay, formatTime } from "@/lib/format";
+import { ActionButton } from "../../../action-button";
+import { clearResult } from "./actions";
 import { ResultForm } from "./result-form";
 
 type Props = { params: Promise<{ id: string }> };
@@ -62,6 +65,24 @@ async function MatchResultContent({ params }: Props) {
         away={data.away}
         saved={data.saved}
       />
+
+      <section className="space-y-2 pt-2">
+        <Link
+          href={`/admin/fixtures/${data.fixtureId}/edit`}
+          className="flex h-12 items-center justify-center rounded-full bg-white text-sm font-bold shadow-sm"
+        >
+          Edit date, time or venue
+        </Link>
+        {data.saved && (
+          <ActionButton
+            action={clearResult.bind(null, data.fixtureId)}
+            label="Clear result"
+            pendingLabel="Clearing…"
+            confirmQuestion={`Clear the result ${data.home.name} ${data.saved.homeScore}–${data.saved.awayScore} ${data.away.name}? Its goals, cards, lineup and Man of the Match will be removed.`}
+            danger
+          />
+        )}
+      </section>
     </>
   );
 }
