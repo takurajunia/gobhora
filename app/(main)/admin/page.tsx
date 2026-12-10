@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { CircleCheck, Plus } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { DEFAULT_LEAGUE } from "@/lib/config";
@@ -17,7 +17,7 @@ import {
 } from "@/lib/stats";
 import { logout, logoutEverywhere } from "./actions";
 
-type Props = { searchParams: Promise<{ league?: string }> };
+type Props = { searchParams: Promise<{ league?: string; saved?: string }> };
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -36,7 +36,7 @@ export default function AdminPage({ searchParams }: Props) {
 
 async function AdminHome({ searchParams }: Props) {
   const admin = await requireAdmin();
-  const { league: requested } = await searchParams;
+  const { league: requested, saved } = await searchParams;
   const myLeagues = await getAdminLeagues(admin);
   const league = pickLeague(myLeagues, requested);
 
@@ -68,10 +68,26 @@ async function AdminHome({ searchParams }: Props) {
   const comingUp = scheduled
     .filter((f) => !dueIds.has(f.fixtureId))
     .slice(0, 10);
+  // Set by the result form after a save
+  const justSaved = saved
+    ? recent.find((r) => r.fixtureId === Number(saved))
+    : undefined;
 
   return (
     <>
       {header}
+
+      {saved && (
+        <p
+          role="status"
+          className="flex items-center gap-2 rounded-2xl bg-win/10 p-4 text-sm font-semibold text-win"
+        >
+          <CircleCheck aria-hidden className="size-5 shrink-0" />
+          {justSaved
+            ? `Saved: ${justSaved.home.name} ${justSaved.homeScore}–${justSaved.awayScore} ${justSaved.away.name}. The table and stats are already updated.`
+            : "Result saved. The table and stats are already updated."}
+        </p>
+      )}
 
       {myLeagues.length > 1 && (
         <nav aria-label="League" className="flex gap-2 overflow-x-auto pb-1">
